@@ -1,0 +1,7 @@
+.chrome-*/
+*.zip
+evidence/
+tests/
+docs/
+REPORT.md
+__pycache__/
