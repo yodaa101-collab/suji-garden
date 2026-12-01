@@ -1,6 +1,6 @@
 import { cleanName, daysBetween, fresh, load, save, today } from './storage.js';
 import { quiet, say, speaker } from './voice.js';
-import { clearCoveredStones, dragItem, freeFlowers, items, makePaths, makeWeeds, photo, renderGarden, reward } from './garden.js';
+import { clearCoveredStones, dragItem, freeFlowers, items, makePaths, makeWeeds, photo, renderGarden, reward, waterGarden } from './garden.js';
 import { basketKey, basketName, facts, generate, nextPuzzle, puzzleVariant, random, shuffle, signature } from './puzzles.js';
 import { connectParent } from './parent.js';
 
@@ -17,9 +17,12 @@ let view = '';
 const itemIdeas = {
   rabbit: ['Fluffy', 'Bunny', 'Coco', 'Thumper'],
   butterfly: ['Flutter', 'Rani', 'Wings', 'Bella'],
+  unicorn: ['Sparkle', 'Rainbow', 'Pari', 'Misty'],
 };
 
 const sessionItem = () => state.items.find(item => item.id === state.session.item);
+const unicorn = () => state.items.find(item => item.kind === 'unicorn');
+const hasPlants = () => state.items.some(item => items[item.kind].plant);
 
 function later(action, delay) {
   timers.push(setTimeout(action, delay));
@@ -60,6 +63,11 @@ function startSession(date, bonus = false) {
     phase: 'weeds', order, seed, index: 0, score: 0, hints: 0, lookTotal: 0, lookCount: 0,
     started: Date.now(), kind: '', item: '', puzzle: null, following: null, used: [],
   };
+  if (!bonus) {
+    const animal = unicorn();
+    if (animal && hasPlants()) state.session.water = 'thirsty';
+    if (state.days >= 2 && !state.unicornDay && !animal) state.session.unicornSurprise = true;
+  }
   save(state);
 }
 
@@ -67,6 +75,13 @@ function change(phase) {
   state.session.phase = phase;
   save(state);
   render();
+}
+
+function finishWeeds() {
+  if (state.session.water === 'thirsty' && unicorn() && hasPlants()) {
+    state.session.waterSince = Date.now();
+    change('watering');
+  } else change('gift');
 }
 
 function beginDay(reopened = false) {
@@ -83,7 +98,10 @@ function beginDay(reopened = false) {
       state.session.phase = 'sleep';
       save(state);
     }
-    if (state.session.phase === 'weeds' && state.weeds.every(weed => weed.pulled)) state.session.phase = 'gift';
+    if (state.session.phase === 'weeds' && state.weeds.every(weed => weed.pulled)) {
+      finishWeeds();
+      return;
+    }
     if (state.session.phase === 'item-name' && items[state.session.kind].plant) {
       startFirstPuzzle();
       return;
@@ -180,15 +198,61 @@ function weedsScreen() {
     save(state);
     const left = state.weeds.filter(weed => !weed.pulled).length;
     chip.textContent = label(left);
-    if (!left) later(() => change('gift'), 460);
+      if (!left) later(finishWeeds, 460);
   } });
 }
 
+function wateringScreen() {
+  const animal = unicorn();
+  const session = state.session;
+  if (!animal || !hasPlants()) {
+    change('gift');
+    return;
+  }
+  const hint = `Your plants are thirsty. Tap ${animal.name || 'your unicorn'} to make magic rain!`;
+  const reminder = 'A little tap can help your unicorn make magic rain.';
+  const thanks = `Thank you, ${animal.name || 'little unicorn'}! The plants feel happy.`;
+  const continueToGift = () => later(() => change('gift'), 2500);
+  renderGarden(state, { water: session.water === 'thirsty' ? water : undefined });
+  if (session.water === 'watered') {
+    screen.append(speechCard('card garden-speech', thanks));
+    continueToGift();
+    return;
+  }
+  screen.append(speechCard('card garden-speech', session.waterHinted ? reminder : hint));
+
+  function water() {
+    if (session.water !== 'thirsty') return;
+    session.water = 'watered';
+    save(state);
+    const stopRain = waterGarden();
+    later(() => {
+      stopRain();
+      setLine(thanks);
+      continueToGift();
+    }, 2500);
+  }
+
+  const elapsed = Math.max(0, Date.now() - session.waterSince);
+  if (!session.waterHinted && elapsed < 16000) later(() => {
+    if (session.water !== 'thirsty') return;
+    session.waterHinted = true;
+    save(state);
+    setLine(reminder);
+  }, Math.max(0, 8000 - elapsed));
+  later(water, Math.max(0, 16000 - elapsed));
+}
+
 function giftScreen() {
-  const options = reward(state.days, state.items);
+  const surprise = state.session.unicornSurprise && !unicorn();
+  // The unicorn takes a session day without advancing the regular gift cycle.
+  const giftDay = state.unicornDay ? state.days - 1 : state.days;
+  const options = surprise ? ['unicorn'] : reward(giftDay, state.items);
   const choice = options.length === 2;
-  screen.append(speechCard('card garden-speech', choice ? 'I brought two surprises! Choose which one to bring into your garden.' :
-    `I brought you a ${items[options[0]].name}! Let’s find a home for it in your garden.`));
+  const message = surprise ? 'A baby unicorn has come to live in your garden! It has water magic.'
+    : choice ? 'I brought two surprises! Choose which one to bring into your garden.'
+    : `I brought you a ${items[options[0]].name}! Let’s find a home for it in your garden.`;
+  screen.append(speechCard('card garden-speech', message));
   const tray = element('section', '', 'card gift-tray');
   tray.setAttribute('aria-label', 'Today’s surprise');
   for (const kind of options) {
@@ -198,6 +262,7 @@ function giftScreen() {
       change('place');
     }, 'secondary main-button gift-choice');
     pick.prepend(photo(kind));
+    if (surprise) pick.classList.add('unicorn-surprise');
     tray.append(pick);
   }
   screen.append(tray);
@@ -220,6 +285,7 @@ function placeScreen() {
     const { x, y, host } = verdict;
     const id = `item-${state.days}-${state.items.length}`;
     state.items.push({ kind, x, y, host, id, growth: 0 });
+    if (kind === 'unicorn') state.unicornDay = state.days;
     session.item = id;
     state.paths = state.days % 2 === 0 ? makePaths(state.items, state.days) : clearCoveredStones(state.paths, state.items);
     if (items[kind].plant) startFirstPuzzle();
@@ -613,11 +679,12 @@ function render(override) {
   app.dataset.screen = view;
   app.classList.toggle('evening', ['result', 'sleep', 'look'].includes(view));
   parent.hidden = view === 'name';
-  if (view !== 'weeds') renderGarden(state, {
+  if (view !== 'weeds' && view !== 'watering') renderGarden(state, {
     pan: ['gift', 'place', 'look', 'sleep'].includes(view),
     labels: ['gift', 'look', 'sleep', 'result'].includes(view),
+    rainbow: ['result', 'sleep'].includes(view) && Boolean(unicorn()),
   });
-  const routes = { name: nameScreen, weeds: weedsScreen, gift: giftScreen, place: placeScreen,
+  const routes = { name: nameScreen, weeds: weedsScreen, watering: wateringScreen, gift: giftScreen, place: placeScreen,
     'item-name': itemNameScreen, puzzle: puzzleScreen };
   if (routes[view]) routes[view]();
   else eveningScreen(view);
@@ -637,7 +704,8 @@ connectParent({
     else delete item.name;
     save(state);
     if (['gift', 'look', 'sleep', 'result'].includes(view) ||
-        (view === 'weeds' && state.weeds.some(weed => !weed.pulled))) render(view);
+        (view === 'weeds' && state.weeds.some(weed => !weed.pulled)) ||
+        (view === 'watering' && state.session.water === 'thirsty')) render(view);
   },
   unlock() {
     state.extra = true;

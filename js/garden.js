@@ -5,6 +5,7 @@ const scene = document.querySelector('#scene');
 const layer = document.querySelector('#garden-layer');
 const width = 1194;
 const height = 834;
+const unicornImage = photo('unicorn');
 
 export const items = {
   sunflower: { name: 'sunflower', plant: true, flower: true, width: 168, height: 150 },
@@ -12,6 +13,10 @@ export const items = {
   dahlia: { name: 'dahlia', plant: true, flower: true, width: 134, height: 140 },
   tree: { name: 'tree', plant: true, width: 125, height: 234 },
   butterfly: { name: 'butterfly', width: 72, height: 48 },
+  unicorn: {
+    name: 'unicorn', height: 210,
+    get width() { return unicornImage.naturalHeight ? this.height * unicornImage.naturalWidth / unicornImage.naturalHeight : 252; },
+  },
 };
 
 const gifts = [
@@ -146,6 +151,7 @@ export function placement(kind, at, garden, space) {
   }
   if (!onLawn(at)) return {
     ok: false, line: kind === 'rabbit' ? 'Rabbits like soft grass. Let’s find some lawn.' :
+      kind === 'unicorn' ? 'Your unicorn likes soft grass. Let’s find some lawn.' :
       kind === 'tree' ? 'This little tree needs grass and room to grow. Let’s try the lawn.' :
         'This flower needs a spot to grow. Let’s try the lawn.',
   };
@@ -239,6 +245,7 @@ let lastOptions;
 let movement;
 let butterflyMovement;
 let glowTimeout;
+let rainTile;
 
 function frame() {
   const box = { width: world.clientWidth, height: world.clientHeight };
@@ -256,6 +263,7 @@ function frame() {
 function resizeGarden() {
   frame();
   fitWeeds();
+  fitWateringUnicorn();
 }
 
 new ResizeObserver(resizeGarden).observe(world);
@@ -346,23 +354,32 @@ export function hold(button, milliseconds, finish, ring = button) {
   button.addEventListener('keyup', cancel);
 }
 
-function itemNode(item, garden, labels) {
+function itemNode(item, garden, options) {
   const size = items[item.kind];
   const center = restingPoint(item, garden);
-  const node = prop(`prop item ${item.kind}`, center);
+  const water = item.kind === 'unicorn' && options.water;
+  const node = document.createElement(water ? 'button' : 'div');
+  node.className = `prop item ${item.kind}`;
+  location(node, center);
   node.dataset.item = item.kind;
   node.dataset.itemId = item.id;
   node.style.setProperty('--object-width', size.width);
   node.style.setProperty('--object-height', size.height);
   node.style.setProperty('--growth', size.plant ? scale(item.growth) : 0.64 + 0.036 * item.growth);
   node.style.setProperty('--approach', `${(10 - item.growth) * -3}px`);
-  node.style.zIndex = `${10 + Math.round(center.y * 100) + (item.kind === 'butterfly' ? 100 : 0)}`;
+  node.style.zIndex = water ? '230' : `${10 + Math.round(center.y * 100) + (item.kind === 'butterfly' ? 100 : 0)}`;
+  if (size.plant) node.classList.add('plant');
   if (size.plant && item.growth < 3) {
     node.classList.add('seedling');
     node.append(document.createElement('i'));
     node.firstChild.className = item.growth ? `sprout sprout-${item.growth}` : 'seed';
   } else node.append(photo(item.kind));
-  if (labels && !size.plant && item.name) {
+  if (water) {
+    node.type = 'button';
+    node.classList.add('watering-unicorn');
+    node.setAttribute('aria-label', `Tap ${item.name || 'your unicorn'} to make magic rain`);
+    node.addEventListener('click', water);
+  } else if (options.labels && !size.plant && item.name) {
     node.classList.add('named-item');
     node.tabIndex = 0;
     node.setAttribute('aria-label', `${item.name}, ${size.name}`);
@@ -387,15 +404,23 @@ export function renderGarden(state, options = {}) {
   clearTimeout(glowTimeout);
   lastState = state;
   lastOptions = options;
+  world.querySelector('.magic-rain')?.remove();
+  layer.classList.toggle('thirsty', state.session?.water === 'thirsty');
   frame();
   const contents = document.createDocumentFragment();
+  if (options.rainbow) {
+    const rainbow = document.createElement('div');
+    rainbow.className = 'goodnight-rainbow';
+    rainbow.setAttribute('aria-hidden', 'true');
+    contents.append(rainbow);
+  }
   for (const stone of state.paths) {
     const node = prop('stone', stone);
     node.style.setProperty('--size', stone.size);
     node.style.setProperty('--turn', `${stone.turn}deg`);
     contents.append(node);
   }
-  for (const item of state.items) contents.append(itemNode(item, state.items, options.labels));
+  for (const item of state.items) contents.append(itemNode(item, state.items, options));
   const tortoise = prop('prop garden-friend', { x: 0.164, y: 0.925 });
   tortoise.append(photo('tortoise'));
   contents.append(tortoise);
@@ -403,6 +428,7 @@ export function renderGarden(state, options = {}) {
     if (!weed.pulled) contents.append(weedNode(weed, index, options.pull));
   });
   layer.replaceChildren(contents);
+  fitWateringUnicorn();
   frame();
   fitWeeds();
   world.classList.toggle('pan-ready', Boolean(options.pan));
@@ -422,6 +448,56 @@ export function renderGarden(state, options = {}) {
       });
     }, 3200);
   }
+}
+
+function fitWateringUnicorn() {
+  const unicorn = layer.querySelector('.watering-unicorn');
+  if (!unicorn) return;
+  const excess = scene.offsetWidth - world.offsetWidth;
+  if (excess <= 0) return;
+  const box = unicorn.getBoundingClientRect();
+  if (box.left >= 8 && box.right <= world.clientWidth - 8) return;
+  camera = Math.max(0, Math.min(1, camera + (box.left + box.width / 2 - world.clientWidth / 2) / excess));
+  frame();
+}
+
+function rainPattern() {
+  const tile = document.createElement('canvas');
+  tile.width = 240;
+  tile.height = 200;
+  const paint = tile.getContext('2d');
+  const draw = random(323);
+  paint.lineCap = 'round';
+  paint.lineWidth = 1.5;
+  for (let i = 0; i < 10; i++) {
+    const x = 3 + draw() * 231;
+    const y = 2 + draw() * 180;
+    paint.strokeStyle = `rgba(233, 250, 255, ${.26 + draw() * .39})`;
+    paint.beginPath();
+    paint.moveTo(x, y);
+    paint.lineTo(x - 2, y + 8 + draw() * 9);
+    paint.stroke();
+  }
+  return `url(${tile.toDataURL()})`;
+}
+
+export function waterGarden() {
+  const unicorn = layer.querySelector('.watering-unicorn');
+  unicorn.disabled = true;
+  const sparkle = document.createElement('span');
+  sparkle.className = 'horn-sparkle';
+  sparkle.setAttribute('aria-hidden', 'true');
+  unicorn.append(sparkle);
+  const rain = document.createElement('div');
+  rain.className = 'magic-rain';
+  rain.setAttribute('aria-hidden', 'true');
+  rain.style.backgroundImage = rainTile ??= rainPattern();
+  world.append(rain);
+  layer.classList.remove('thirsty');
+  return () => {
+    rain.remove();
+    sparkle.remove();
+  };
 }
 
 function fitWeeds() {

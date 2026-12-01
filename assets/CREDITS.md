@@ -12,6 +12,7 @@
 | photos/grapes.jpg | Red grapes | rawpixel ("Whole red grapes white background") | rawpixel | CC0 |
 | photos/mango.jpg | Mangoes | https://www.flickr.com/photos/138016291@N03/41158284724 | vtc160309452 | Public domain mark |
 | photos/butterfly.png | Monarch butterfly | Wikimedia Commons: Danaus plexippus-transparent.png | Nature Study Publishing Company, Chicago | Public domain |
+| photos/unicorn.png | Baby unicorn | AI-generated picture made for this game by Suji's family (not a photo) | Suji's family | Original game artwork |
 | photos/tree.png | Tree cut-out | Wikimedia Commons: Tree Transparent Background.png | PNG all | CC BY-SA 4.0 |
 | photos/dahlia.png | Blue dahlia | Wikimedia Commons: Blue Flower Transparent Background.png | The People's Internet | CC0 |
 | fonts/Lexend-latin.woff2 | Lexend font | Google Fonts | The Lexend Project Authors | SIL Open Font License 1.1 |

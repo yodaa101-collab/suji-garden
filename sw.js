@@ -1,10 +1,10 @@
-const CACHE = 'suji-garden-v1-4';
+const CACHE = 'suji-garden-v1-6';
 const FILES = [
   './', './index.html', './css/garden.css', './js/storage.js', './js/voice.js', './js/garden.js',
   './js/puzzles.js', './js/session.js', './js/parent.js', './sw.js', './manifest.webmanifest', './.nojekyll',
   './assets/CREDITS.md', './assets/fonts/Lexend-latin.woff2',
   ...['garden.jpg', 'tortoise.png', 'weed.png', 'sunflower.png', 'dahlia.png', 'tree.png', 'rabbit.png',
-    'butterfly.png', 'apple.jpg', 'banana.jpg', 'grapes.jpg', 'mango.jpg'].map(file => `./assets/photos/${file}`),
+    'butterfly.png', 'unicorn.png', 'apple.jpg', 'banana.jpg', 'grapes.jpg', 'mango.jpg'].map(file => `./assets/photos/${file}`),
 ];
 
 self.addEventListener('install', event => {

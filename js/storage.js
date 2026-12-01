@@ -26,7 +26,7 @@ const dates = value => typeof value === 'string' && (value === '' || (/^\d{4}-\d
 const number = (value, minimum, maximum = Infinity) => Number.isFinite(value) && value >= minimum && value <= maximum;
 const integer = (value, minimum, maximum) => Number.isInteger(value) && number(value, minimum, maximum);
 const point = value => value && number(value.x, 0, 1) && number(value.y, 0, 1);
-const kinds = ['sunflower', 'rabbit', 'dahlia', 'tree', 'butterfly'];
+const kinds = ['sunflower', 'rabbit', 'dahlia', 'tree', 'butterfly', 'unicorn'];
 
 function validPuzzle(puzzle) {
   return puzzle && families.includes(puzzle.family) && integer(puzzle.level, 1, 5) && integer(puzzle.seed, 0) &&
@@ -37,7 +37,12 @@ function validPuzzle(puzzle) {
 
 function validSession(session) {
   return session === null || Boolean(session &&
-    ['weeds', 'gift', 'place', 'item-name', 'puzzle', 'result', 'sleep'].includes(session.phase) &&
+    ['weeds', 'watering', 'gift', 'place', 'item-name', 'puzzle', 'result', 'sleep'].includes(session.phase) &&
+    (session.unicornSurprise === undefined || session.unicornSurprise === true) &&
+    (session.water === undefined || ['thirsty', 'watered'].includes(session.water)) &&
+    (session.waterSince === undefined || number(session.waterSince, 0)) &&
+    (session.waterHinted === undefined || session.waterHinted === true) &&
+    (session.phase !== 'watering' || number(session.waterSince, 0) && session.water !== undefined) &&
     Array.isArray(session.order) && session.order.length === 10 && session.order.every(family => families.includes(family)) &&
     integer(session.index, 0, 10) && integer(session.score, 0, session.index) && integer(session.hints, 0) &&
     integer(session.lookCount, 0, 10) && number(session.lookTotal, 0) && number(session.started, 0) &&
@@ -53,6 +58,7 @@ function validSession(session) {
 function valid(state) {
   return state && state.version === 1 && typeof state.friend === 'string' && cleanName(state.friend) === state.friend &&
     integer(state.days, 0) && dates(state.date) && dates(state.lastSessionDate) && typeof state.extra === 'boolean' &&
+    (state.unicornDay === undefined || integer(state.unicornDay, 2, state.days)) &&
     Array.isArray(state.items) && state.items.every(item => point(item) && kinds.includes(item.kind) &&
       typeof item.id === 'string' && integer(item.growth, 0, 10) &&
       (item.name === undefined || (typeof item.name === 'string' && cleanName(item.name) === item.name))) &&
