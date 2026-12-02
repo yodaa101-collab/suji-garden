@@ -1,4 +1,4 @@
-const CACHE = 'suji-garden-v1-6';
+const CACHE = 'suji-garden-v1-7';
 const FILES = [
   './', './index.html', './css/garden.css', './js/storage.js', './js/voice.js', './js/garden.js',
   './js/puzzles.js', './js/session.js', './js/parent.js', './sw.js', './manifest.webmanifest', './.nojekyll',
