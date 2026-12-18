@@ -31,5 +31,9 @@
 | photos/pond.png | pond | AI-generated picture made for this game | OpenAI imagegen | Original game artwork |
 | photos/can.png | can | AI-generated picture made for this game | OpenAI imagegen | Original game artwork |
 | fonts/Lexend-latin.woff2 | Lexend font | Google Fonts | The Lexend Project Authors | SIL Open Font License 1.1 |
+| 3d/sky/kloofendal_48d_partly_cloudy_puresky_2k.hdr | Kloofendal sky | [Kloofendal sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | Poly Haven | CC0 |
+| 3d/textures/ | Ground materials | [Grass ground, grassy cobblestone and farm soil](https://polyhaven.com/textures) | Poly Haven | CC0 |
+| 3d/garden/ | Garden models | [Painted wooden bench, tree stump 01, fern 02, rock moss set 01, shrub 02, dandelion 01 and flower gazania](https://polyhaven.com/models), mesh selections with original diffuse maps | Poly Haven | CC0 |
+| ../js/vendor/three/ | 3D renderer | [three.js r187](https://threejs.org), license included | three.js authors | MIT |
 
 Images were cropped, resized or had backgrounds removed for the game.

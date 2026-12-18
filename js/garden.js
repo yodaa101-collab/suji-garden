@@ -363,16 +363,20 @@ export function hold(button, milliseconds, finish, ring = button) {
   let start;
   let raf;
   let origin;
+  function progress(fraction) {
+    if (typeof ring === 'function') ring(fraction);
+    else ring.style.setProperty('--held', `${fraction * 360}deg`);
+  }
   const cancel = () => {
     cancelAnimationFrame(raf);
     start = undefined;
     origin = undefined;
-    ring.style.setProperty('--held', '0deg');
+    progress(0);
   };
   function tick(now) {
     if (start === undefined) return;
     const fraction = Math.min(1, (now - start) / milliseconds);
-    ring.style.setProperty('--held', `${fraction * 360}deg`);
+    progress(fraction);
     if (fraction >= 1) {
       cancel();
       if (button.isConnected) finish();

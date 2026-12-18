@@ -1,5 +1,13 @@
-const CACHE = 'suji-garden-v2a-1';
+const CACHE = 'suji-garden-v3a-1';
 const FILES = [
+  './js/garden3d.js', './js/trails.js', './js/landscape.js',
+  ...['LICENSE','three.core.js','three.module.js','addons/loaders/HDRLoader.js','addons/loaders/GLTFLoader.js',
+    'addons/utils/BufferGeometryUtils.js','addons/utils/SkeletonUtils.js'].map(file => './js/vendor/three/'+file),
+  './assets/3d/POLYHAVEN_CREDITS.txt','./assets/3d/sky/kloofendal_48d_partly_cloudy_puresky_2k.hdr',
+  ...['painted_wooden_bench','tree_stump_01','fern_02','rock_moss_set_01']
+    .map(name => './assets/3d/garden/'+name+'.glb'),
+  ...['grass_ground','grassy_cobblestone','farm_soil'].flatMap(name =>
+    ['diff','nor_gl','rough'].map(channel => './assets/3d/textures/'+name+'/'+name+'_'+channel+'_1k.jpg')),
   './', './index.html', './css/garden.css', './js/activities.js', './js/storage.js', './js/voice.js', './js/garden.js',
   './js/puzzles.js', './js/session.js', './js/parent.js', './sw.js', './manifest.webmanifest', './.nojekyll',
   './assets/CREDITS.md', './assets/fonts/Lexend-latin.woff2',

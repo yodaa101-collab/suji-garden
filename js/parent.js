@@ -96,6 +96,9 @@ export function connectParent({ get, rename, renameItem, setLimit, reset }) {
     const aggregate = state.history.reduce((totals, entry) => [totals[0] + entry.lookTotal, totals[1] + entry.lookCount], [0, 0]);
     const seconds = aggregate[1] ? `${(aggregate[0] / aggregate[1] / 1000).toFixed(1)} seconds` : '—';
     const summary = element('div', '', 'parent-summary');
+    const fallback = state.graphicsFallback;
+    summary.append(element('p', document.querySelector('#app').dataset.graphics === '3d' ? '3D garden' : 'Flat garden'));
+    if (fallback) summary.append(element('p', 'Last switch to flat garden · ' + fallback.date + ' · ' + fallback.reason));
     const total = rows => rows.reduce((n,e) => n+e.score,0) + ' out of ' + rows.reduce((n,e) => n+(e.outOf || 10),0);
     summary.append(element('p', 'Today: ' + total(rounds)),element('p', 'Average time spent looking · ' + seconds));
     const limits = element('div','','round-limits');
@@ -221,7 +224,7 @@ export function connectParent({ get, rename, renameItem, setLimit, reset }) {
       const response = await fetch('./assets/CREDITS.md');
       if (!response.ok) throw new Error('Credits unavailable');
       const content = await response.text();
-      const rows = content.split('\n').filter(line => /^\| (photos|fonts)\//.test(line));
+      const rows = content.split('\n').filter(line => /^\| (photos|fonts|3d|\.\.\/js)\//.test(line));
       rows.forEach(row => {
         const [, file, what, source, author, licence] = row.split('|').map(value => value.trim());
         const entry = element('li');

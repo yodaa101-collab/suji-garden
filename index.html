@@ -9,10 +9,14 @@
   <link rel="icon" href="./assets/photos/tortoise.png" type="image/png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./css/garden.css">
+  <script type="importmap">
+    {"imports":{"three":"./js/vendor/three/three.module.js","three/addons/":"./js/vendor/three/addons/"}}
+  </script>
   <script type="module" src="./js/session.js"></script>
 </head>
 <body>
   <main id="app">
+    <div id="loading" role="status"><img src="./assets/photos/tortoise.png" alt="">Opening your garden…<progress max="1" value=".04"></progress></div>
     <div id="world"><div id="scene"><div class="garden-photo" aria-hidden="true"></div><div id="garden-layer"></div></div></div>
     <div class="garden-light" aria-hidden="true"></div>
     <div id="screen"></div>

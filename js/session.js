@@ -1,7 +1,7 @@
 import { activity } from './activities.js';
 import { cleanName, families, daysBetween, fresh, load, save, today } from './storage.js';
 import { quiet, say, speaker } from './voice.js';
-import { clearCoveredStones, dragItem, freeFlowers, items, makePaths, makeWeeds, photo, renderGarden, reward, waterGarden, ensurePond, walkTo } from './garden.js';
+import { clearCoveredStones, dragItem, freeFlowers, items, makePaths, makeWeeds, photo, renderGarden as flatGarden, reward, waterGarden as flatRain, ensurePond, walkTo as flatWalk } from './garden.js';
 import { basketKey, basketName, facts, generate, nextPuzzle, puzzleVariant, random, signature } from './puzzles.js';
 import { connectParent } from './parent.js';
 
@@ -15,6 +15,11 @@ let line;
 let timers = [];
 let puzzleUI;
 let view = '';
+let garden;
+function renderGarden(data, options) {
+  if (garden) garden.render(data, options);
+  else flatGarden(data, options);
+}
 const itemIdeas = {
   duck: ['Pip', 'Sunny', 'Puddle', 'Lily'],
   bird: ['Chirpy', 'Piku', 'Peep', 'Kiwi'],
@@ -205,7 +210,7 @@ function weedsScreen() {
 
 function walkScreen() {
   const item = sessionItem();
-  const duration = walkTo(state, item);
+  const duration = garden ? garden.walkTo(state, item) : flatWalk(state, item);
   save(state);
   later(() => change(items[item.kind].plant ? 'drink' : 'item-name'), duration);
 }
@@ -255,7 +260,7 @@ function wateringScreen() {
   }
   function pour(single, magic = false) {
     if (finished || (single && watered.includes(single.id))) return;
-    const stop = magic ? waterGarden() : null;
+    const stop = magic ? (garden ? garden.waterGarden() : flatRain()) : null;
     for (const item of single ? [single] : remaining()) {
       watered.push(item.id);
       const node = nodes.get(item);
@@ -339,6 +344,13 @@ function giftScreen() {
 function placeScreen() {
   const { kind } = state.session;
   const name = items[kind].name;
+  if (garden) {
+    const where = kind === 'bird' ? 'a tree' : ['duck','lotus'].includes(kind) ? 'the pond' :
+      kind === 'butterfly' ? 'a flower' : 'a spot on the lawn';
+    screen.append(speechCard('card garden-speech', `Tap ${where} for your ${name}.`));
+    garden.place(kind, accept, setLine);
+    return;
+  }
   screen.append(speechCard('card garden-speech', kind === 'bird' ? 'Drag your bird onto a tree.' :
     ['duck','lotus'].includes(kind) ? 'Drag your ' + name + ' onto the pond.' :
     kind === 'butterfly' ? 'Drag the butterfly onto a flower where it can rest.' :
@@ -349,7 +361,8 @@ function placeScreen() {
   drag.prepend(photo(kind));
   tray.append(drag);
   screen.append(tray);
-  dragItem(drag, kind, state.items, state.paths, verdict => {
+  dragItem(drag, kind, state.items, state.paths, accept, setLine);
+  function accept(verdict) {
     const session = state.session;
     if (!verdict.ok || session.phase !== 'place') return;
     const { x, y, host } = verdict;
@@ -362,7 +375,7 @@ function placeScreen() {
     session.item = id;
     state.paths = state.days % 2 === 0 ? makePaths(state.items, state.days) : clearCoveredStones(state.paths, state.items);
     change('walk');
-  }, setLine);
+  }
 }
 
 function startFirstPuzzle() {
@@ -715,6 +728,7 @@ function advance() {
 
 
 function revealReadyPlant() {
+  if (garden) return;
   const preview = screen.querySelector('.ready-plant');
   if (!preview) return;
   const panel = preview.parentElement;
@@ -844,5 +858,21 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && state.friend && state.date && state.date !== today()) beginDay();
 });
 
+function useFlat(reason) {
+  garden?.dispose();
+  garden = null;
+  app.dataset.graphics = 'flat';
+  state.graphicsFallback = { date: today(), reason };
+  save(state);
+  if (view) render(view);
+}
+try {
+  const { createGarden } = await import('./garden3d.js');
+  garden = await createGarden(useFlat);
+  app.dataset.graphics = '3d';
+} catch (error) {
+  useFlat(error.message);
+}
 beginDay(true);
+document.querySelector('#loading').remove();
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('./sw.js').catch(() => {});
