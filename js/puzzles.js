@@ -143,12 +143,167 @@ function memory(level, draw) {
   };
 }
 
+// Each generator describes the visible board and its solution. No state lives
+// in the DOM, so a partially completed puzzle can be restored after a reload.
+const flowers = ['sunflower', 'dahlia', 'rose', 'tulip', 'marigold', 'hibiscus', 'lotus', 'lavender'];
+const animals = ['bird', 'duck', 'rabbit', 'butterfly', 'tortoise', 'unicorn'];
+const trees = ['tree', 'mangoTree', 'orangeTree', 'appleTree', 'bananaPlant'];
+const cutouts = [...flowers, ...animals, ...trees, 'strawberry', 'can'];
+const groups = { Flowers: flowers, Animals: animals, Fruit: fruits,
+  Red: ['rose', 'hibiscus', 'apple'], Yellow: ['sunflower', 'marigold', 'banana'],
+  Fly: ['butterfly', 'bird'], Walk: ['rabbit', 'tortoise'] };
+const range = n => Array.from({ length: n }, (_, i) => i);
+const pick = (values, draw) => values[Math.floor(draw() * values.length)];
+
+function odd(level, draw) {
+  let [main, other] = shuffle(level === 3 ? ['Red', 'Yellow'] : ['Flowers', 'Animals', 'Fruit'], draw);
+  let tiles = shuffle(groups[main], draw).slice(0, 3);
+  let odd = pick(groups[other], draw);
+  let rule = 'The other three are ' + main.toLowerCase() + '.';
+  if (level === 1) tiles.fill(tiles[0]);
+  if (level >= 4) {
+    // Three satisfy at least one of the two conditions. Only one satisfies neither.
+    const color = pick(['Red','Yellow'], draw);
+    const opposite = color === 'Red' ? 'Yellow' : 'Red';
+    const kind = level === 4 ? 'Flowers' : 'Fruit';
+    const otherKind = kind === 'Flowers' ? 'Fruit' : 'Flowers';
+    const colored = groups[color];
+    tiles = [pick(colored.filter(x => groups[otherKind].includes(x)), draw),
+      ...shuffle(groups[kind].filter(x => !colored.includes(x)), draw).slice(0, 2)];
+    odd = pick(groups[opposite].filter(x => groups[otherKind].includes(x)), draw);
+    rule = 'The others are ' + color.toLowerCase() + ' or ' + kind.toLowerCase() + '.';
+    main = color.toLowerCase() + ' nor ' + kind.toLowerCase();
+  }
+  tiles = shuffle([...tiles, odd], draw);
+  return { tiles, targets: [tiles.indexOf(odd)], question: level >= 4 ? 'Which is neither ' + main + '?' :
+    level === 3 ? 'Which colour is different?' : 'Which picture doesn’t belong?', rule };
+}
+
+function count(level, draw) {
+  const max = [5,7,9,12,15][level - 1];
+  const fruit = pick(fruits, draw);
+  if (level < 5 && draw() < .45) {
+    const tiles = shuffle(range(max).map(n => n+1),draw).slice(0,3);
+    const more = draw() < .5;
+    const answer = (more ? Math.max : Math.min)(...tiles);
+    return { tiles, fruit, compare: true, targets: [tiles.indexOf(answer)],
+      question: 'Which basket has the ' + (more ? 'most' : 'fewest') + ' pieces of fruit?',
+      rule: 'That basket has ' + answer + '.' };
+  }
+  const a = 1 + Math.floor(draw() * max);
+  const b = level === 5 ? 1 + Math.floor(draw() * Math.min(a, 5)) : 0;
+  const sign = b && (a + b > max || draw() < .5) ? '−' : '+';
+  const total = a + (sign === '+' ? b : -b);
+  const tiles = shuffle([total, ...shuffle(range(max + 1).filter(n => n !== total), draw).slice(0, level < 3 ? 2 : 3)], draw);
+  return { tiles, fruit, a, b, sign, targets: [tiles.indexOf(total)],
+    question: b ? 'How many after we ' + (sign === '+' ? 'add ' : 'take away ') + b + '?' : 'How many pieces of fruit are in the basket?',
+    rule: (b ? a + ' ' + sign + ' ' + b + ' = ' : 'I counted ') + total + '.' };
+}
+
+function shadow(level, draw) {
+  const pool = level < 3 ? cutouts : pick([flowers, trees, animals], draw);
+  const tiles = shuffle(pool, draw).slice(0, level < 3 ? 3 : 4);
+  const index = Math.floor(draw() * tiles.length);
+  return { tiles, sample: tiles[index], targets: [index], question: 'Which shadow fits this picture?',
+    rule: 'The edges match all the way around.' };
+}
+
+function sort(level, draw) {
+  const labels = level >= 4 ? shuffle(['Fruit','Flowers','Animals'], draw)
+    : level === 1 ? ['Flowers','Fruit'] : pick([['Fly','Walk'],['Red','Yellow'],['Fruit','Flowers']], draw);
+  const targets = shuffle(range(level + 3).map(i => i % labels.length), draw);
+  const tiles = targets.map(i => pick(groups[labels[i]], draw));
+  return { tiles, labels, targets, question: 'Drag each picture to its basket. Or tap a picture, then a basket.',
+    rule: 'Each basket holds one group.' };
+}
+
+function order(level, draw) {
+  const length = 3 + Math.floor((level - 1) / 2);
+  const tiles = shuffle(range(level * 6 + 4).map(i => i + 1), draw).slice(0, length);
+  const sample = level <= 2 ? pick(cutouts, draw) : '';
+  const descending = level > 1 && draw() < .5;
+  const targets = range(length).sort((a,b) => (tiles[a] - tiles[b]) * (descending ? -1 : 1));
+  return { tiles, targets, sample, question: descending ? 'Tap from biggest to smallest.' : 'Tap from smallest to biggest.',
+    rule: descending ? 'Each one is smaller.' : 'Each one is bigger.' };
+}
+
+function spot(level, draw) {
+  const columns = level < 3 ? 2 : 3;
+  const tiles = shuffle(cutouts, draw).slice(0, columns * (level < 4 ? 2 : 3));
+  const targets = shuffle(range(tiles.length), draw).slice(0, Math.ceil(level / 2));
+  const second = tiles.map((x,i) => targets.includes(i) ? pick(cutouts.filter(y => !tiles.includes(y)), draw) : x);
+  return { tiles, second, targets, columns, question: 'Find ' + targets.length + (targets.length === 1 ? ' difference.' : ' differences.') + ' Tap either garden.',
+    rule: 'Look in the same spot in both gardens.' };
+}
+
+function path(level, draw) {
+  const n = 3 + Math.floor((level - 1) / 2);
+  const flower = pick(flowers, draw);
+  const vertical = draw() < .5, reverse = draw() < .5;
+  // Keep turns monotone so two nonconsecutive stones never share an edge.
+  const turns = level === 1 ? 0 : level === 2 ? 1 : level === 5 ? 3 : 2;
+  const direction = draw() < .5 ? -1 : 1;
+  let lane = Math.floor(draw() * (n-turns)) + (direction < 0 ? turns : 0);
+  const route = [];
+  const add = i => route.push(vertical ? lane + i*n : lane*n + i);
+  for (let i = 0; i < n; i++) {
+    add(i);
+    if (level > 1 && (i === 1 || (level >= 3 && i === n - 2) || (level === 5 && i === 2))) {
+      lane += direction;
+      add(i);
+    }
+  }
+  if (reverse) route.reverse();
+  return { columns: n, tiles: range(n*n).map(i => route.includes(i) ? 'stone' : 'puddle'),
+    start: route[0], flower, targets: route.slice(1),
+    question: 'Tap the next stone to reach the flower. Stay out of puddles!',
+    rule: 'Take one step at a time on the dry stones.' };
+}
+
+function mirror(level, draw) {
+  const palette = shuffle(['#ffda27','#166ddb','#de174e','#7822ae','#008756','#10cce2'], draw);
+  const dots = palette.slice(0, [2,2,3,3,4][level-1]);
+  const tiles = [dots];
+  // Start with very different pairs. Later, only one spot changes.
+  const positions = shuffle(range(dots.length), draw);
+  for (let n=0; n<(level < 3 ? 2 : 3); n++) {
+    const copy = dots.slice();
+    const i = positions[n];
+    copy[i] = palette[dots.length + n % (palette.length - dots.length)];
+    if (level === 1 || (level === 2 && !n) || level === 3)
+      copy[(i+1) % dots.length] = palette[dots.length + (n+1) % (palette.length - dots.length)];
+    tiles.push(copy);
+  }
+  const choices = shuffle(tiles, draw);
+  return { tiles: choices, sample: 'butterfly', dots, targets: [choices.indexOf(dots)],
+    question: 'Which wing makes the butterfly match?', rule: 'The spots match on both wings.' };
+}
+
+// Centered close-ups with detail in every quarter and sixth of the picture.
+export const piecePhotos = ['garden','pond','sunflower','dahlia','lotus','hibiscus','apple','grapes'];
+
+function pieces(level, draw) {
+  const columns = level < 4 ? 2 : 3;
+  const tiles = range(columns * 2);
+  const moves = [1,2,3,4,5][level-1];
+  const positions = shuffle(tiles, draw);
+  for (let i=0; i<moves; i++) {
+    const a = positions[i], b = positions[i+1];
+    [tiles[a], tiles[b]] = [tiles[b], tiles[a]];
+  }
+  return { tiles, columns, sample: pick(piecePhotos, draw), question: 'Tap two pieces to swap them. Make the little picture.',
+    rule: 'Match the edges to put the picture together.' };
+}
+
+const newKinds = { odd, count, shadow, sort, order, spot, path, mirror, pieces };
+
 export function generate(family, level, seed, variant = puzzleVariant) {
   const draw = random(seed);
-  return { ...{ pattern, square, memory }[family](level, draw, variant), level, variant };
+  return { family, ...{ pattern, square, memory, ...newKinds }[family](level, draw, variant), level, variant };
 }
 
 export function signature(puzzle, variant = puzzle.variant) {
+  if (newKinds[puzzle.family]) return JSON.stringify(puzzle);
   if (puzzle.family === 'memory') {
     const targets = puzzle.level === 1 && variant === puzzleVariant
       ? puzzle.targets.map(index => `${index}/${puzzle.flowers[index]}`) : puzzle.targets;

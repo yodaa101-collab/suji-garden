@@ -1,9 +1,9 @@
-import { cleanName, families } from './storage.js';
+import { cleanName, families, daysBetween } from './storage.js';
 import { hold, items, photo } from './garden.js';
 
 const overlay = document.querySelector('#parent');
 const trigger = document.querySelector('#grownups');
-const titles = { pattern: 'What comes next?', square: 'Garden square', memory: 'Butterflies' };
+const titles = { pattern: 'What comes next?', square: 'Garden square', memory: 'Butterfly memory', odd:'Odd one out', count:'Count basket', shadow:'Shadow match', sort:'Sort it', order:'Smallest to biggest', spot:'Spot the difference', path:'Tortoise path', mirror:'Mirror wing', pieces:'Picture pieces' };
 
 function element(tag, value, className) {
   const node = document.createElement(tag);
@@ -19,7 +19,7 @@ function button(label, action, className = 'secondary') {
   return node;
 }
 
-export function connectParent({ get, rename, renameItem, unlock, reset }) {
+export function connectParent({ get, rename, renameItem, setLimit, reset }) {
   const panel = element('section', '', 'card parent-card');
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-modal', 'true');
@@ -91,34 +91,41 @@ export function connectParent({ get, rename, renameItem, unlock, reset }) {
     panel.classList.remove('gate-card');
     page('Garden notes');
     const state = get();
-    const latest = state.history.find(entry => entry.date === state.date);
+    const recent = state.history.filter(e => daysBetween(e.date, state.date) < 7).reverse();
+    const rounds = recent.filter(e => e.date === state.date);
     const aggregate = state.history.reduce((totals, entry) => [totals[0] + entry.lookTotal, totals[1] + entry.lookCount], [0, 0]);
     const seconds = aggregate[1] ? `${(aggregate[0] / aggregate[1] / 1000).toFixed(1)} seconds` : '—';
     const summary = element('div', '', 'parent-summary');
-    summary.append(element('p', latest ? `Today’s score is ${latest.score} out of 10.` : 'Today’s session is still open.'),
-      element('p', `Average time spent looking · ${seconds}`));
-    panel.append(summary);
+    const total = rows => rows.reduce((n,e) => n+e.score,0) + ' out of ' + rows.reduce((n,e) => n+(e.outOf || 10),0);
+    summary.append(element('p', 'Today: ' + total(rounds)),element('p', 'Average time spent looking · ' + seconds));
+    const limits = element('div','','round-limits');
+    limits.append(element('strong','Rounds per day'));
+    for (const n of [0,2,3,5]) {
+      const option = button(n || 'No limit', () => { setLimit(n); dashboard(); }, 'secondary limit');
+      option.setAttribute('aria-pressed', String(state.limit === n));
+      limits.append(option);
+    }
+    panel.append(summary, limits);
+    const rows = [];
+    for (const date of [...new Set(recent.map(e => e.date))].reverse()) {
+      const day = recent.filter(e => e.date === date);
+      day.forEach((e,i) => rows.push([date, 'Round ' + (i+1) + ': ' + e.score + '/' + (e.outOf || 10), e.hints, e.minutes.toFixed(1)]));
+    }
+    makeTable('Last 7 days',['Date','Score','Hints','Minutes'],rows);
     makeTable('Puzzle levels', ['Puzzle', 'Level', 'First try'], families.map(family => {
       const stats = state.levels[family];
       return [titles[family], stats.level, stats.total ? `${Math.round(stats.first / stats.total * 100)}%` : '—'];
     }));
-    makeTable('Last 14 sessions', ['Date', 'Score', 'Hints', 'Minutes'], state.history.slice(0, 14).map(entry =>
-      [entry.date, `${entry.score} / 10`, entry.hints, entry.minutes.toFixed(1)]));
     if (message) panel.append(element('p', message, 'parent-message'));
     const actions = element('div', '', 'parent-actions');
-    const extra = button(state.extra ? 'Extra session allowed' : 'Allow one more session today', () => {
-      unlock();
-      dashboard('One more session is ready for today.');
-    });
-    extra.disabled = state.extra;
-    actions.append(button('Change friend’s name', edit), extra, button('Photo credits', credits), button('Reset everything', () => confirmReset(false)));
+    actions.append(button('Change friend’s name', edit), button('Photo credits', credits), button('Reset everything', () => confirmReset(false)));
     actions.append(button('Garden item names', itemNames));
     panel.append(actions);
   }
 
   function itemNames() {
     page('Garden item names');
-    const garden = get().items.filter(item => !items[item.kind].plant);
+    const garden = get().items.filter(item => !items[item.kind].plant && !items[item.kind].scenery);
     if (garden.length) {
       const list = element('ul', '', 'parent-item-list');
       for (const item of garden) {

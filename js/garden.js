@@ -19,14 +19,51 @@ export const items = {
   },
 };
 
-const gifts = [
-  ['sunflower'], ['rabbit'], ['dahlia', 'tree'], ['butterfly'], ['sunflower'], ['rabbit', 'dahlia'],
-  ['tree'], ['butterfly'], ['sunflower', 'rabbit'], ['dahlia'], ['rabbit'], ['tree', 'sunflower'],
-];
+for (const kind of ['rose', 'tulip', 'marigold', 'hibiscus', 'lavender', 'lotus']) {
+  items[kind] = { name: kind, width: 135, height: kind === 'lotus' ? 85 : 142, plant: true, flower: true };
+}
+for (const [kind, name] of Object.entries({ appleTree: 'apple tree', mangoTree: 'mango tree',
+  orangeTree: 'orange tree', bananaPlant: 'banana plant', strawberry: 'strawberry patch' })) {
+  items[kind] = { name, width: 174, height: kind === 'strawberry' ? 110 : 208, plant: true, fruit: true };
+}
+items.pond = { name: 'pond', scenery: true, width: 256, height: 128 };
+items.duck = { name: 'duck', width: 108, height: 74 };
+items.bird = { name: 'bird', width: 92, height: 68 };
 
-export function reward(day, garden) {
-  const pick = gifts[(day - 1) % gifts.length];
-  return pick[0] === 'butterfly' && !freeFlowers(garden).length ? ['sunflower'] : pick;
+const isTree = item => item.kind === 'tree' || item.kind.endsWith('Tree');
+function hosts(kind, garden) {
+  return garden.filter(item => (kind === 'bird' ? isTree(item) : item.kind === 'pond') &&
+    !garden.some(other => other.kind === kind && other.host === item.id));
+}
+
+function perch(kind, host) {
+  const dx = kind === 'lotus' ? -55 : kind === 'duck' ? 54 : 0;
+  return { x: host.x + dx/width, y: host.y - (kind === 'bird' ? items[host.kind].height*.74 : 38)/height, host: host.id };
+}
+
+export function reward(round, garden, draw) {
+  if (round >= 5 && (round-5)%3 === 0) {
+    const kind = ['rabbit','butterfly','duck','bird'][((round-5)/3)%4];
+    if (kind === 'rabbit' || (kind === 'butterfly' ? freeFlowers(garden).length : hosts(kind,garden).length)) return [kind];
+    if (kind === 'duck' && !garden.some(item => item.kind === 'pond')) return ['duck'];
+    return ['rabbit'];
+  }
+  const pool = Object.keys(items).filter(k => items[k].plant &&
+    (k !== 'lotus' || !garden.some(x => x.kind === 'pond') || hosts(k,garden).length));
+  const choose = list => list[Math.floor(draw()*list.length)];
+  const flower = choose(pool.filter(k => items[k].flower));
+  const fruit = choose(pool.filter(k => items[k].fruit));
+  return [flower, fruit, choose(pool.filter(k => k !== flower && k !== fruit))];
+}
+
+export function ensurePond(state) {
+  if (state.items.some(item => item.kind === 'pond')) return;
+  const space = lawnSpace('pond', state.items, []);
+  const goal = { x: .66, y: .78 };
+  const points = space.free().filter(p => p.x < .87 && p.x > .37 && p.y < .96);
+  const point = space.nearest(goal, points) || space.leastCrowded(goal);
+  state.items.push({ ...point, kind: 'pond', id: 'garden-pond', growth: 10 });
+  state.paths = clearCoveredStones(state.paths, state.items);
 }
 
 const isBlooming = item => items[item.kind].flower && item.growth >= 3;
@@ -137,6 +174,12 @@ function lawnSpace(kind, garden, paths) {
 }
 
 export function placement(kind, at, garden, space) {
+  if (['duck','lotus','bird'].includes(kind)) {
+    const host = hosts(kind, garden).find(item => Math.abs(at.x-item.x)*width <= items[item.kind].width/2+16 &&
+      at.y <= item.y+.03 && (item.y-at.y)*height <= items[item.kind].height+30);
+    return host ? { ok: true, ...perch(kind,host) } :
+      { ok: false, line: kind === 'bird' ? 'Find a tree for your bird.' : 'Let’s try the pond.' };
+  }
   if (kind === 'butterfly') {
     const nearest = garden.filter(isBlooming)
       .map(item => ({ item, center: bloom(item) }))
@@ -257,7 +300,11 @@ function frame() {
   Object.assign(scene.style, { width: `${w}px`, height: `${h}px`, left: `${x}px`, top: `${y}px` });
   scene.style.setProperty('--zoom', zoom);
   const friend = layer.querySelector('.garden-friend');
-  if (friend) friend.style.left = `${100 * Math.max(0.164, (Math.max(box.width * 0.125, 114 * zoom + 8) - x) / w)}%`;
+  if (friend && lastState?.friendAt) {
+    location(friend, lastState.friendAt);
+    friend.style.left = Math.max(friend.offsetWidth/2+4-x, Math.min(w*lastState.friendAt.x, box.width-x-friend.offsetWidth/2-4))+'px';
+    friend.firstChild.style.transform = lastState.friendAt.left ? 'scaleX(-1)' : '';
+  } else if (friend) friend.style.left = `${100 * Math.max(0.164, (Math.max(box.width * 0.125, 114 * zoom + 8) - x) / w)}%`;
 }
 
 function resizeGarden() {
@@ -369,11 +416,17 @@ function itemNode(item, garden, options) {
   node.style.setProperty('--approach', `${(10 - item.growth) * -3}px`);
   node.style.zIndex = water ? '230' : `${10 + Math.round(center.y * 100) + (item.kind === 'butterfly' ? 100 : 0)}`;
   if (size.plant) node.classList.add('plant');
-  if (size.plant && item.growth < 3) {
+  if (size.plant && item.growth < 3 && (item.growth !== 0 || !['walk','drink'].includes(lastState.session?.phase))) {
     node.classList.add('seedling');
     node.append(document.createElement('i'));
     node.firstChild.className = item.growth ? `sprout sprout-${item.growth}` : 'seed';
-  } else node.append(photo(item.kind));
+  } else {
+    const leafy = size.fruit && item.growth < 8;
+    node.append(photo(leafy ? (item.kind === 'strawberry' ? 'weed' : 'tree') : item.kind));
+    if (leafy) node.classList.add('leafy');
+    if (!item.growth) node.classList.add('just-placed');
+  }
+  if (item.host) node.style.zIndex = '205';
   if (water) {
     node.type = 'button';
     node.classList.add('watering-unicorn');
@@ -405,7 +458,7 @@ export function renderGarden(state, options = {}) {
   lastState = state;
   lastOptions = options;
   world.querySelector('.magic-rain')?.remove();
-  layer.classList.toggle('thirsty', state.session?.water === 'thirsty');
+  layer.classList.toggle('thirsty', state.session?.phase === 'watering' && state.session.water === 'thirsty');
   frame();
   const contents = document.createDocumentFragment();
   if (options.rainbow) {
@@ -430,6 +483,13 @@ export function renderGarden(state, options = {}) {
   layer.replaceChildren(contents);
   fitWateringUnicorn();
   frame();
+  if (['walk','drink','place'].includes(state.session?.phase)) {
+    const kind = state.session.kind;
+    const target = state.session.phase === 'place' ? (kind === 'butterfly' ? freeFlowers(state.items)[0] :
+      ['bird','lotus','duck'].includes(kind) ? hosts(kind,state.items)[0] : null) :
+      state.items.find(item => item.id === state.session.item);
+    if (target) centerItem(target);
+  }
   fitWeeds();
   world.classList.toggle('pan-ready', Boolean(options.pan));
   if (options.move) {
@@ -535,7 +595,9 @@ function glow(kind, garden, space) {
   clearTimeout(glowTimeout);
   layer.querySelectorAll('.lawn-glow, .bloom-glow').forEach(node => node.remove());
   const glows = [];
-  if (kind === 'butterfly') {
+  if (['duck','lotus','bird'].includes(kind)) {
+    for (const host of hosts(kind,garden)) glows.push(prop('bloom-glow',perch(kind,host)));
+  } else if (kind === 'butterfly') {
     for (const flower of freeFlowers(garden)) glows.push(prop('bloom-glow', bloom(flower)));
   } else {
     const canvas = document.createElement('canvas');
@@ -620,7 +682,50 @@ export function dragItem(button, kind, garden, paths, accept, reject) {
     const flower = freeFlowers(garden)[0];
     if (kind === 'butterfly' && !flower) return;
     const preferred = { x: 0.63, y: 0.73 };
-    const at = kind === 'butterfly' ? bloom(flower) : space.nearest(preferred, space.free()) ?? preferred;
+    const at = ['duck','lotus','bird'].includes(kind) ? perch(kind,hosts(kind,garden)[0]) : kind === 'butterfly' ? bloom(flower) : space.nearest(preferred, space.free()) ?? preferred;
     accept(placement(kind, at, garden, space));
   });
 }
+function centerItem(item) {
+  const excess = scene.offsetWidth - world.offsetWidth;
+  if (excess < 1) return;
+  const x = item.x * scene.offsetWidth - excess * camera;
+  const margin = Math.min(world.clientWidth/3, items[item.kind].width * scene.offsetWidth/width/2+15);
+  if (x < margin || x > world.clientWidth-margin) {
+    camera = Math.max(0,Math.min(1,(item.x*scene.offsetWidth-world.clientWidth/2)/excess));
+    frame();
+  }
+}
+
+// Animate a single compositor transform. Store the destination in photo coordinates
+// so a reload or a rotation keeps the friend beside the same plant.
+export function walkTo(state, item) {
+  const friend = layer.querySelector('.garden-friend');
+  const start = friend.getBoundingClientRect();
+  const rect = scene.getBoundingClientRect();
+  const plant = layer.querySelector('[data-item-id="'+CSS.escape(item.id)+'"]').getBoundingClientRect();
+  const mature = items[item.kind].width * rect.width/width;
+  const center = plant.left+plant.width/2;
+  const offset = (start.width+Math.max(mature,plant.width))/2+6;
+  const sides = [center-offset, center+offset].filter(x => x > start.width/2 && x < innerWidth-start.width/2);
+  const origin = start.left+start.width/2;
+  const x = sides.sort((a,b) => Math.abs(a-origin)-Math.abs(b-origin))[0] ?? (center > innerWidth/2 ? center-offset : center+offset);
+  const y = Math.min(innerHeight-6, Math.max(innerHeight*.43,plant.bottom));
+  state.friendAt = { x: (x-rect.left)/rect.width, y: (y-rect.top)/rect.height, left: x < origin };
+  frame();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return 0;
+  const end = friend.getBoundingClientRect();
+  const dx = start.left-end.left, dy = start.top-end.top;
+  const frames = [{ transform: 'translate(calc(-50% + '+dx+'px),calc(-100% + '+dy+'px))' }];
+  if ((origin-center)*(x-center) < 0) {
+    const detour = plant.top-start.height-15;
+    for (const side of [origin, x]) frames.push({
+      transform: 'translate(calc(-50% + '+(side-x)+'px),calc(-100% + '+(detour-y)+'px))' });
+  }
+  frames.push({ transform: 'translate(-50%,-100%)' });
+  friend.animate(frames, { duration: 1900, easing: 'ease-in-out' });
+  friend.firstChild.animate([{translate:'0 0'},{translate:'0 -3px'},{translate:'0 0'}],
+    { duration: 380, iterations: 5, easing:'ease-in-out' });
+  return 1900;
+}
+

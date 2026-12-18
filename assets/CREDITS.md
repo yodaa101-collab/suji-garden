@@ -15,6 +15,21 @@
 | photos/unicorn.png | Baby unicorn | AI-generated picture made for this game by Suji's family (not a photo) | Suji's family | Original game artwork |
 | photos/tree.png | Tree cut-out | Wikimedia Commons: Tree Transparent Background.png | PNG all | CC BY-SA 4.0 |
 | photos/dahlia.png | Blue dahlia | Wikimedia Commons: Blue Flower Transparent Background.png | The People's Internet | CC0 |
+| photos/rose.png | rose | AI-generated picture made for this game | OpenAI imagegen | Original game artwork |
+| photos/tulip.png | tulip | AI-generated picture made for this game | OpenAI imagegen | Original game artwork |
+| photos/marigold.png | marigold | AI-generated picture made for this game | OpenAI imagegen | Original game artwork |
+| photos/hibiscus.png | hibiscus | AI-generated picture made for this game | OpenAI imagegen | Original game artwork |
+| photos/lotus.png | lotus | AI-generated picture made for this game | OpenAI imagegen | Original game artwork |
+| photos/lavender.png | lavender | AI-generated picture made for this game | OpenAI imagegen | Original game artwork |
+| photos/mangoTree.png | mango tree | AI-generated picture made for this game | OpenAI imagegen | Original game artwork |
+| photos/appleTree.png | apple tree | AI-generated picture made for this game | OpenAI imagegen | Original game artwork |
+| photos/orangeTree.png | orange tree | AI-generated picture made for this game | OpenAI imagegen | Original game artwork |
+| photos/bananaPlant.png | banana plant | AI-generated picture made for this game | OpenAI imagegen | Original game artwork |
+| photos/strawberry.png | strawberry | AI-generated picture made for this game | OpenAI imagegen | Original game artwork |
+| photos/duck.png | duck | AI-generated picture made for this game | OpenAI imagegen | Original game artwork |
+| photos/bird.png | bird | AI-generated picture made for this game | OpenAI imagegen | Original game artwork |
+| photos/pond.png | pond | AI-generated picture made for this game | OpenAI imagegen | Original game artwork |
+| photos/can.png | can | AI-generated picture made for this game | OpenAI imagegen | Original game artwork |
 | fonts/Lexend-latin.woff2 | Lexend font | Google Fonts | The Lexend Project Authors | SIL Open Font License 1.1 |
 
 Images were cropped, resized or had backgrounds removed for the game.

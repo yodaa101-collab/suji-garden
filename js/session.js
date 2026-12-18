@@ -1,7 +1,8 @@
-import { cleanName, daysBetween, fresh, load, save, today } from './storage.js';
+import { activity } from './activities.js';
+import { cleanName, families, daysBetween, fresh, load, save, today } from './storage.js';
 import { quiet, say, speaker } from './voice.js';
-import { clearCoveredStones, dragItem, freeFlowers, items, makePaths, makeWeeds, photo, renderGarden, reward, waterGarden } from './garden.js';
-import { basketKey, basketName, facts, generate, nextPuzzle, puzzleVariant, random, shuffle, signature } from './puzzles.js';
+import { clearCoveredStones, dragItem, freeFlowers, items, makePaths, makeWeeds, photo, renderGarden, reward, waterGarden, ensurePond, walkTo } from './garden.js';
+import { basketKey, basketName, facts, generate, nextPuzzle, puzzleVariant, random, signature } from './puzzles.js';
 import { connectParent } from './parent.js';
 
 const app = document.querySelector('#app');
@@ -15,6 +16,8 @@ let timers = [];
 let puzzleUI;
 let view = '';
 const itemIdeas = {
+  duck: ['Pip', 'Sunny', 'Puddle', 'Lily'],
+  bird: ['Chirpy', 'Piku', 'Peep', 'Kiwi'],
   rabbit: ['Fluffy', 'Bunny', 'Coco', 'Thumper'],
   butterfly: ['Flutter', 'Rani', 'Wings', 'Bella'],
   unicorn: ['Sparkle', 'Rainbow', 'Pari', 'Misty'],
@@ -52,22 +55,17 @@ function startSession(date, bonus = false) {
   const missed = state.date ? Math.max(0, daysBetween(state.date, date) - 1) : 0;
   if (!bonus) state.days++;
   const seed = hash(`${date}:${state.days}:${bonus ? state.history.length : 0}`);
-  const draw = random(seed);
-  const order = shuffle(['pattern', 'square', 'memory', 'pattern', 'square', 'memory', 'pattern', 'square', 'memory',
-    ['pattern', 'square', 'memory'][Math.floor(draw() * 3)]], draw);
+  const order = Array.from({length: 5}, (_,i) => families[(state.rounds * 5 + i) % families.length]);
   state.date = date;
   state.extra = false;
-  state.weeds = makeWeeds(Math.min(5, 3 + missed), seed, state.items);
+  state.weeds = bonus ? [] : makeWeeds(Math.min(5, 3 + missed), seed, state.items);
   if (!bonus && state.days % 2 === 0) state.paths = makePaths(state.items, state.days);
   state.session = {
-    phase: 'weeds', order, seed, index: 0, score: 0, hints: 0, lookTotal: 0, lookCount: 0,
+    phase: bonus ? 'gift' : 'weeds', order, seed, index: 0, score: 0, hints: 0, lookTotal: 0, lookCount: 0,
     started: Date.now(), kind: '', item: '', puzzle: null, following: null, used: [],
   };
-  if (!bonus) {
-    const animal = unicorn();
-    if (animal && hasPlants()) state.session.water = 'thirsty';
-    if (state.days >= 2 && !state.unicornDay && !animal) state.session.unicornSurprise = true;
-  }
+  if (!bonus && hasPlants()) state.session.water = 'thirsty';
+  if (!unicorn() && (state.rounds >= 1 || state.legacyGift)) state.session.unicornSurprise = true;
   save(state);
 }
 
@@ -78,7 +76,7 @@ function change(phase) {
 }
 
 function finishWeeds() {
-  if (state.session.water === 'thirsty' && unicorn() && hasPlants()) {
+  if (state.session.water === 'thirsty' && hasPlants()) {
     state.session.waterSince = Date.now();
     change('watering');
   } else change('gift');
@@ -105,6 +103,9 @@ function beginDay(reopened = false) {
     if (state.session.phase === 'item-name' && items[state.session.kind].plant) {
       startFirstPuzzle();
       return;
+    }
+    if (state.legacyGift && ['weeds','watering','gift'].includes(state.session.phase)) {
+      state.session.unicornSurprise = true;
     }
     if (state.session.phase === 'place' && state.session.kind === 'butterfly' && !freeFlowers(state.items).length) {
       state.session.kind = 'sunflower';
@@ -202,55 +203,121 @@ function weedsScreen() {
   } });
 }
 
+function walkScreen() {
+  const item = sessionItem();
+  const duration = walkTo(state, item);
+  save(state);
+  later(() => change(items[item.kind].plant ? 'drink' : 'item-name'), duration);
+}
+
 function wateringScreen() {
-  const animal = unicorn();
   const session = state.session;
-  if (!animal || !hasPlants()) {
-    change('gift');
-    return;
+  const morning = session.phase === 'watering';
+  const animal = morning && unicorn();
+  const plant = sessionItem();
+  const watered = session.wateredIds ??= [];
+  const plants = morning ? state.items.filter(i => items[i.kind].plant) : [plant];
+  const remaining = () => plants.filter(i => !watered.includes(i.id));
+  let finished = false;
+  function proceed() {
+    if (state.session !== session) return;
+    if (morning) {
+      session.water = 'watered';
+      change('gift');
+    } else startFirstPuzzle();
   }
-  const hint = `Your plants are thirsty. Tap ${animal.name || 'your unicorn'} to make magic rain!`;
-  const reminder = 'A little tap can help your unicorn make magic rain.';
-  const thanks = `Thank you, ${animal.name || 'little unicorn'}! The plants feel happy.`;
-  const continueToGift = () => later(() => change('gift'), 2500);
-  renderGarden(state, { water: session.water === 'thirsty' ? water : undefined });
-  if (session.water === 'watered') {
-    screen.append(speechCard('card garden-speech', thanks));
-    continueToGift();
-    return;
+  if (!remaining().length || (morning && session.water === 'watered')) return proceed();
+  renderGarden(state, { pan: morning, water: animal ? () => pour(null,true) : undefined });
+  const message = morning ? 'Water your plants with the can, or tap Water all.' +
+    (animal ? ' Tap ' + (animal.name || 'your unicorn') + ' for magic rain!' : '') :
+    'Drag the can over your ' + items[plant.kind].name + ', or tap the plant.';
+  screen.append(speechCard('card garden-speech', message));
+  const tray = element('div','','water-tools');
+  const can = element('button', '', 'secondary watering-can');
+  can.type = 'button';
+  can.addEventListener('click', e => {
+    if (e.detail === 0) pour(morning ? null : plant);
+  });
+  can.setAttribute('aria-label','Watering can');
+  can.append(photo('can'));
+  tray.append(can);
+  if (morning) tray.append(button('Water all',() => pour(null), 'primary main-button water-all'));
+  screen.append(tray);
+  const nodes = new Map(plants.map(i => [i,document.querySelector('[data-item-id="'+CSS.escape(i.id)+'"]')]));
+  for (const [item,node] of nodes) {
+    if (watered.includes(item.id)) { node.classList.add('watered'); continue; }
+    // A central touch target leaves the overlapping edges of adjacent plants free.
+    const target = button('', () => pour(item), 'drink-target');
+    target.setAttribute('aria-label','Water your '+items[item.kind].name);
+    node.append(target);
+    node.classList.add('can-drink');
+    node.onclick = () => pour(item);
   }
-  screen.append(speechCard('card garden-speech', session.waterHinted ? reminder : hint));
-
-  function water() {
-    if (session.water !== 'thirsty') return;
-    session.water = 'watered';
+  function pour(single, magic = false) {
+    if (finished || (single && watered.includes(single.id))) return;
+    const stop = magic ? waterGarden() : null;
+    for (const item of single ? [single] : remaining()) {
+      watered.push(item.id);
+      const node = nodes.get(item);
+      node.querySelector('.drink-target')?.remove();
+      node.classList.remove('can-drink');
+      node.classList.add('watered');
+      node.onclick = null;
+      if (!magic) {
+        const drops = element('span','','water-drops');
+        for (let i=0;i<9;i++) {
+          const drop = element('i');
+          drop.style.left = (10+(i*37)%82)+'%';
+          drop.style.animationDelay = (i*.08)+'s';
+          drops.append(drop);
+        }
+        node.append(drops);
+        later(() => drops.remove(),1500);
+      }
+    }
+    finished = !remaining().length;
+    if (finished) {
+      can.disabled = true;
+      const all = tray.querySelector('.water-all');
+      if (all) all.disabled = true;
+      if (morning) session.water = 'watered';
+      setLine(magic ? 'Thank you, ' + (animal.name || 'little unicorn') + '! The plants feel happy.' :
+        morning ? 'Your plants have had a lovely drink!' : 'Good job! Your ' + items[plant.kind].name + ' is having a drink.');
+      later(() => { stop?.(); proceed(); },magic ? 2500 : 1500);
+    }
     save(state);
-    const stopRain = waterGarden();
-    later(() => {
-      stopRain();
-      setLine(thanks);
-      continueToGift();
-    }, 2500);
   }
-
-  const elapsed = Math.max(0, Date.now() - session.waterSince);
-  if (!session.waterHinted && elapsed < 16000) later(() => {
-    if (session.water !== 'thirsty') return;
-    session.waterHinted = true;
-    save(state);
-    setLine(reminder);
-  }, Math.max(0, 8000 - elapsed));
-  later(water, Math.max(0, 16000 - elapsed));
+  let drag;
+  can.onpointerdown = e => {
+    if (!e.isPrimary) return;
+    drag = e;
+    can.setPointerCapture(e.pointerId);
+  };
+  can.onpointermove = e => {
+    if (!drag) return;
+    can.style.translate = (e.clientX-drag.clientX)+'px '+(e.clientY-drag.clientY)+'px';
+    const target = remaining().find(item => {
+      const r = nodes.get(item).getBoundingClientRect();
+      return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    });
+    if (target) pour(target);
+  };
+  can.onpointerup = can.onpointercancel = can.onlostpointercapture = () => { drag = null; can.style.translate = ''; };
+  if (morning) later(() => { if (!finished) proceed(); }, Math.max(0, 20000 - (Date.now()-session.waterSince)));
 }
 
 function giftScreen() {
   const surprise = state.session.unicornSurprise && !unicorn();
-  // The unicorn takes a session day without advancing the regular gift cycle.
-  const giftDay = state.unicornDay ? state.days - 1 : state.days;
-  const options = surprise ? ['unicorn'] : reward(giftDay, state.items);
-  const choice = options.length === 2;
+  const session = state.session;
+  const options = session.options ??= surprise ? ['unicorn'] : reward(state.rounds+1, state.items, random(session.seed));
+  if (options.includes('lotus') || options.includes('duck')) {
+    ensurePond(state);
+    renderGarden(state, { pan:true, labels:true });
+  }
+  save(state);
+  const choice = options.length === 3;
   const message = surprise ? 'A baby unicorn has come to live in your garden! It has water magic.'
-    : choice ? 'I brought two surprises! Choose which one to bring into your garden.'
+    : choice ? 'What shall we plant? ' + options.map(k => items[k].name).join(', or ') + '?'
     : `I brought you a ${items[options[0]].name}! Let’s find a home for it in your garden.`;
   screen.append(speechCard('card garden-speech', message));
   const tray = element('section', '', 'card gift-tray');
@@ -261,6 +328,7 @@ function giftScreen() {
       state.session.kind = kind;
       change('place');
     }, 'secondary main-button gift-choice');
+    pick.dataset.kind = kind;
     pick.prepend(photo(kind));
     if (surprise) pick.classList.add('unicorn-surprise');
     tray.append(pick);
@@ -271,7 +339,9 @@ function giftScreen() {
 function placeScreen() {
   const { kind } = state.session;
   const name = items[kind].name;
-  screen.append(speechCard('card garden-speech', kind === 'butterfly' ? 'Drag the butterfly onto a flower where it can rest.' :
+  screen.append(speechCard('card garden-speech', kind === 'bird' ? 'Drag your bird onto a tree.' :
+    ['duck','lotus'].includes(kind) ? 'Drag your ' + name + ' onto the pond.' :
+    kind === 'butterfly' ? 'Drag the butterfly onto a flower where it can rest.' :
     `Drag your ${name} to a spot you like on the lawn.`));
   const tray = element('section', '', 'card place-tray');
   const drag = element('button', `Drag the ${name}`, 'secondary main-button place-piece');
@@ -285,11 +355,13 @@ function placeScreen() {
     const { x, y, host } = verdict;
     const id = `item-${state.days}-${state.items.length}`;
     state.items.push({ kind, x, y, host, id, growth: 0 });
-    if (kind === 'unicorn') state.unicornDay = state.days;
+    if (kind === 'unicorn') {
+      state.unicornDay = state.days;
+      state.legacyGift = false;
+    }
     session.item = id;
     state.paths = state.days % 2 === 0 ? makePaths(state.items, state.days) : clearCoveredStones(state.paths, state.items);
-    if (items[kind].plant) startFirstPuzzle();
-    else change('item-name');
+    change('walk');
   }, setLine);
 }
 
@@ -319,7 +391,12 @@ function itemNameScreen() {
 
 function createPuzzle(family, easy, baseLevel) {
   const session = state.session;
-  const level = baseLevel || state.levels[family].level;
+  const stats = state.levels[family];
+  if (!easy && !stats.total && stats.level === 1) {
+    const played = Object.values(state.levels).filter(other => other.total > 0);
+    if (played.length && played.every(other => other.level >= 3)) stats.level = 2;
+  }
+  const level = baseLevel || stats.level;
   const candidate = hash(`${session.seed}:${session.index}:${family}:${easy}`);
   const { seed, data } = nextPuzzle(family, level, candidate, session.used);
   session.used.push(signature(data));
@@ -377,10 +454,10 @@ function puzzleScreen() {
   const data = generate(record.family, record.level, record.seed, record.variant ?? 1);
   const panel = element('section', '', 'card puzzle-card');
   panel.dataset.family = data.family;
-  const meta = record.easy ? `A little practice · ${session.index + 1} of 10` : `Puzzle ${session.index + 1} of 10`;
+  const meta = record.easy ? `A little practice · ${session.index + 1} of ${session.order.length}` : `Puzzle ${session.index + 1} of ${session.order.length}`;
   const item = sessionItem();
   const name = item && (items[item.kind].plant ? `your ${items[item.kind].name}` : item.name);
-  const question = name ? `Let’s help ${name}. ${data.question}` : data.question;
+  const question = name && data.family !== 'mirror' ? `Let’s help ${name}. ${data.question}` : data.question;
   const message = record.feedback ? feedbackLine(record, data) : question;
   panel.append(speechCard('puzzle-speech', message, meta));
   const board = element('div', '', `board board-${data.family}`);
@@ -393,7 +470,8 @@ function puzzleScreen() {
     if (data.family === 'square' && data.columns === 3) panel.classList.add('large-square');
   }
   board.setAttribute('aria-label', data.family === 'memory' ? 'Flower grid' : 'Picture puzzle');
-  const cells = data.family === 'memory' ? memoryBoard(data, record, board) : fruitBoard(data, record, board);
+  const custom = !['memory','pattern','square'].includes(data.family);
+  const cells = custom ? [] : data.family === 'memory' ? memoryBoard(data, record, board) : fruitBoard(data, record, board);
   const choices = element('div', '', 'answer-row');
   const answers = (data.choices || []).map((cell, index) => {
     const node = button(basketName(cell), () => answer(index), 'answer picture-tile');
@@ -412,11 +490,29 @@ function puzzleScreen() {
   next.classList.add('next-button');
   next.hidden = true;
   controls.append(help, next);
+  if (item && items[item.kind].fruit) {
+    const stage = item.growth < 4 ? 'small' : item.growth < 8 ? 'leafy' : 'fruit';
+    const preview = photo(stage === 'fruit' ? item.kind : item.kind === 'strawberry' ? 'weed' : 'tree', 'fruit-progress');
+    preview.dataset.stage = stage;
+    preview.alt = items[item.kind].name + ' · ' + stage;
+    controls.append(preview);
+  }
   panel.append(board);
   if (answers.length) panel.append(choices);
   panel.append(controls);
   screen.append(panel);
   puzzleUI = { record, data, panel, cells, answers, choices, help, next, opened: performance.now(), ready: false, replay: 0 };
+  if (custom) {
+    puzzleUI.activity = activity(board, data, record, (correct, complete) => {
+      if (record.look === null) record.look = performance.now() - puzzleUI.opened;
+      if (!correct) return hint(true);
+      if (!complete) { save(state); return; }
+      record.feedback = 'right';
+      save(state);
+      setLine(feedbackLine(record,data));
+      finishVisuals(true);
+    }, () => save(state));
+  }
   if (record.feedback) {
     finishVisuals(false);
     return;
@@ -430,8 +526,9 @@ function exposeAnswers() {
   if (!puzzleUI || puzzleUI.record.feedback) return;
   const { data, cells, answers, choices, record } = puzzleUI;
   puzzleUI.ready = true;
+  puzzleUI.activity?.open();
   choices.classList.add('answers-visible');
-  if (data.family === 'memory') cells.forEach((cell, index) => { cell.disabled = record.selected.includes(index); });
+  if (data.family === 'memory') cells.forEach((cell, index) => { cell.disabled = record.selected.includes(index) || cell.classList.contains('eliminated'); });
   else answers.forEach(node => { node.disabled = node.classList.contains('eliminated'); });
 }
 
@@ -453,10 +550,17 @@ function playMemory(delay = 0) {
 }
 
 function applyClues() {
+  if (puzzleUI.activity) return puzzleUI.activity.paint();
   const { record, data, cells, answers } = puzzleUI;
   if (data.family === 'memory') {
-    cells.forEach((cell, index) => cell.classList.toggle('clue', record.hints >= 2 &&
-      data.targets.includes(index) && !record.selected.includes(index)));
+    const spare = cells.findIndex((_,i) => !data.targets.includes(i));
+    cells.forEach((cell, index) => {
+      cell.classList.toggle('clue', record.hints >= 2 && data.targets.includes(index) && !record.selected.includes(index));
+      if (record.hints >= 2 && !data.targets.includes(index) && index !== spare) {
+        cell.disabled = true;
+        cell.classList.add('eliminated');
+      }
+    });
   } else {
     data.focus.forEach(index => cells[index].classList.add('clue'));
     if (record.hints >= 2) {
@@ -517,7 +621,7 @@ function hint(wrong) {
     finishVisuals(true);
   }
   if (!record.feedback) applyClues();
-  if (record.easy && record.hints === 3 && data.family !== 'memory') {
+  if (!ui.activity && record.easy && record.hints === 3 && data.family !== 'memory') {
     const correct = data.choices.findIndex(cell => basketKey(cell) === basketKey(data.correct));
     ui.answers[correct].classList.add('clue');
   }
@@ -541,7 +645,8 @@ function finishVisuals(animate, index) {
   const wait = ui.opened + 2000 - performance.now();
   if (!animate || wait <= 0) choices.classList.add('answers-visible');
   else later(() => choices.classList.add('answers-visible'), wait);
-  if (data.family === 'memory') {
+  if (ui.activity) ui.activity.paint();
+  else if (data.family === 'memory') {
     data.targets.forEach((at, step) => {
       if (record.feedback === 'shown' && animate) later(() => cells[at].classList.add('landed'), step * 240);
       else cells[at].classList.add('landed');
@@ -568,11 +673,13 @@ function adapt(record) {
   const stats = state.levels[record.family];
   const first = record.feedback === 'right' && record.misses === 0 && record.hints === 0;
   stats.total++;
-  if (first) stats.first++;
-  stats.firstRun = first ? stats.firstRun + 1 : 0;
-  stats.shownRun = record.feedback === 'shown' ? stats.shownRun + 1 : 0;
-  if (stats.firstRun === 3) { stats.level = Math.min(5, stats.level + 1); stats.firstRun = 0; }
-  if (stats.shownRun === 2) { stats.level = Math.max(1, stats.level - 1); stats.shownRun = 0; }
+  if (first) {
+    stats.first++;
+    stats.level = Math.min(5, stats.level + 1);
+  }
+  stats.firstRun = 0; // Retain the field for saved gardens.
+  stats.shownRun = record.misses ? stats.shownRun + record.misses : 0;
+  if (stats.shownRun >= 2) { stats.level = Math.max(1, stats.level - 1); stats.shownRun = 0; }
 }
 
 function advance() {
@@ -590,14 +697,14 @@ function advance() {
   if (counted.look !== null) { session.lookCount++; session.lookTotal += counted.look; }
   session.index++;
   const planted = state.items.find(item => item.id === session.item);
-  if (planted) planted.growth = session.index;
+  if (planted) planted.growth = Math.round(10 * session.index/session.order.length);
   session.following = null;
-  if (session.index === 10) {
+  if (session.index === session.order.length) {
     session.puzzle = null;
     state.lastSessionDate = state.date;
-    state.history.unshift({ date: state.date, score: session.score, hints: session.hints,
+    state.rounds++;
+    state.history.unshift({ outOf: session.order.length, date: state.date, score: session.score, hints: session.hints,
       minutes: Math.max(0, (Date.now() - session.started) / 60000), lookTotal: session.lookTotal, lookCount: session.lookCount });
-    state.history.length = Math.min(state.history.length, 14);
     change('result');
   } else {
     session.puzzle = createPuzzle(session.order[session.index], false);
@@ -605,7 +712,7 @@ function advance() {
   }
 }
 
-const goodnight = 'The garden is going to sleep now. Come back tomorrow, someone new is coming!';
+
 
 function revealReadyPlant() {
   const preview = screen.querySelector('.ready-plant');
@@ -645,17 +752,22 @@ function eveningScreen(phase) {
   const session = state.session;
   const result = phase === 'result';
   const panel = element('section', '', 'card evening-card');
-  panel.append(element('h1', result ? `Today you solved ${session.score} out of 10` : 'The garden is sleeping'));
+  panel.append(element('h1', result ? `You solved ${session.score} out of ${session.order.length}` : 'The garden is sleeping'));
   const kind = items[session.kind];
   const name = kind.plant ? undefined : sessionItem()?.name;
   const ready = `${name || `Your ${kind.name}`} is ready!`;
   if (result) panel.append(element('p', ready, 'ready-item'));
   const gardenItem = !result && state.days % 3 === 1 && state.items.find(item => !items[item.kind].plant && item.name);
-  const resting = 'Everything is resting. We’ll see what grows tomorrow.';
-  panel.append(speechCard('evening-speech', result ? (name || kind.plant ? `${ready} ${goodnight}` : goodnight)
-    : gardenItem ? `Let’s see how ${gardenItem.name} is doing! ${resting}` : resting));
-  panel.append(button(result ? 'Goodnight, garden' : 'Just look around', () => result ? change('sleep') : render('look')));
-  if (state.extra && !result) panel.append(button('Play again', () => { startSession(today(), true); render(); }, 'secondary main-button'));
+  const capped = state.limit && state.history.filter(e => e.date === state.date).length >= state.limit;
+  const resting = 'Your garden is resting. You can look around or play more.';
+  const message = capped ? 'That’s all the garden magic for today!' :
+    result ? ready + ' Would you like to play more?' : gardenItem ? 'Let’s see how ' + gardenItem.name + ' is doing! ' + resting : resting;
+  panel.append(speechCard('evening-speech', message));
+  if (!capped) panel.append(button('Play more', () => {
+    startSession(today(), state.date === today());
+    render();
+  }, 'primary main-button play-more'));
+  panel.append(button(result ? 'Goodnight garden' : 'Just look around', () => result ? change('sleep') : render('look'), 'secondary main-button goodnight'));
   if (result && kind.plant) {
     const { width, height } = kind;
     const preview = photo(session.kind, 'ready-plant');
@@ -679,12 +791,12 @@ function render(override) {
   app.dataset.screen = view;
   app.classList.toggle('evening', ['result', 'sleep', 'look'].includes(view));
   parent.hidden = view === 'name';
-  if (view !== 'weeds' && view !== 'watering') renderGarden(state, {
+  if (view !== 'weeds' && view !== 'watering' && view !== 'drink') renderGarden(state, {
     pan: ['gift', 'place', 'look', 'sleep'].includes(view),
     labels: ['gift', 'look', 'sleep', 'result'].includes(view),
     rainbow: ['result', 'sleep'].includes(view) && Boolean(unicorn()),
   });
-  const routes = { name: nameScreen, weeds: weedsScreen, watering: wateringScreen, gift: giftScreen, place: placeScreen,
+  const routes = { name: nameScreen, weeds: weedsScreen, watering: wateringScreen, drink: wateringScreen, walk: walkScreen, gift: giftScreen, place: placeScreen,
     'item-name': itemNameScreen, puzzle: puzzleScreen };
   if (routes[view]) routes[view]();
   else eveningScreen(view);
@@ -707,10 +819,10 @@ connectParent({
         (view === 'weeds' && state.weeds.some(weed => !weed.pulled)) ||
         (view === 'watering' && state.session.water === 'thirsty')) render(view);
   },
-  unlock() {
-    state.extra = true;
+  setLimit(limit) {
+    state.limit = limit;
     save(state);
-    if (view === 'sleep') render();
+    if (['result','sleep'].includes(view)) render();
   },
   reset() {
     quiet();
