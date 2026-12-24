@@ -1,0 +1,21 @@
+export const layers = [
+  {"animal": "tortoise", "name": "farHind", "x": 0, "y": 114, "w": 157.0, "h": 97.0, "tw": 157, "th": 97, "u": 172, "v": 1141},
+  {"animal": "tortoise", "name": "farFore", "x": 302, "y": 99, "w": 96.0, "h": 97.0, "tw": 96, "th": 97, "u": 1915, "v": 566},
+  {"animal": "tortoise", "name": "hind", "x": 0, "y": 114, "w": 157.0, "h": 97.0, "tw": 157, "th": 97, "u": 921, "v": 1147},
+  {"animal": "tortoise", "name": "fore", "x": 302, "y": 99, "w": 96.0, "h": 97.0, "tw": 96, "th": 97, "u": 1915, "v": 675},
+  {"animal": "tortoise", "name": "head", "x": 344, "y": 54, "w": 83.0, "h": 70.0, "tw": 83, "th": 70, "u": 1915, "v": 784},
+  {"animal": "tortoise", "name": "shell", "x": 32, "y": 0, "w": 329.0, "h": 168.0, "tw": 329, "th": 168, "u": 1413, "v": 1118},
+  {"animal": "rabbit", "name": "farPaws", "x": 510, "y": 385, "w": 148.0, "h": 165.0, "tw": 148, "th": 165, "u": 12, "v": 1141},
+  {"animal": "rabbit", "name": "foot", "x": 106, "y": 384, "w": 285.0, "h": 205.0, "tw": 285, "th": 205, "u": 1116, "v": 1118},
+  {"animal": "rabbit", "name": "paws", "x": 509, "y": 384, "w": 149.0, "h": 166.0, "tw": 149, "th": 166, "u": 1754, "v": 1118},
+  {"animal": "rabbit", "name": "body", "x": 0, "y": 0, "w": 699.0, "h": 540.0, "tw": 699, "th": 540, "u": 1183, "v": 566},
+  {"animal": "unicorn", "name": "farHind", "x": 187, "y": 417, "w": 183.0, "h": 501.0, "tw": 183, "th": 501, "u": 921, "v": 634},
+  {"animal": "unicorn", "name": "farFore", "x": 627, "y": 417, "w": 166.0, "h": 511.0, "tw": 166, "th": 511, "u": 743, "v": 634},
+  {"animal": "unicorn", "name": "tail", "x": 0, "y": 295, "w": 229.0, "h": 384.0, "tw": 229, "th": 384, "u": 364, "v": 858},
+  {"animal": "unicorn", "name": "body", "x": 140, "y": 0, "w": 842.0, "h": 542.0, "tw": 842, "th": 542, "u": 1183, "v": 12},
+  {"animal": "unicorn", "name": "nearHind", "x": 79, "y": 327, "w": 270.0, "h": 610.0, "tw": 270, "th": 610, "u": 743, "v": 12},
+  {"animal": "unicorn", "name": "nearFore", "x": 550, "y": 357, "w": 146.0, "h": 582.0, "tw": 146, "th": 582, "u": 1025, "v": 12},
+  {"animal": "unicorn", "name": "saddle", "x": 315, "y": 265, "w": 260.0, "h": 225.0, "tw": 312, "th": 270, "u": 12, "v": 859},
+  {"animal": "unicorn", "name": "rider", "x": 343, "y": -144, "w": 305.83333333333337, "h": 695.0, "tw": 367, "th": 834, "u": 364, "v": 12},
+  {"animal": "unicorn", "name": "stand", "x": 0, "y": 0, "w": 283.33333333333337, "h": 695.8333333333334, "tw": 340, "th": 835, "u": 12, "v": 12}
+];

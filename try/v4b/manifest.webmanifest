@@ -1,0 +1,13 @@
+{
+  "id": "./",
+  "name": "Suji’s Garden",
+  "short_name": "Suji’s Garden",
+  "description": "Look closely, think a little, and grow a garden.",
+  "lang": "en",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#294322",
+  "theme_color": "#294322",
+  "icons": [{"src":"./assets/photos/tortoise.png","sizes":"427x211","type":"image/png","purpose":"any"}]
+}
