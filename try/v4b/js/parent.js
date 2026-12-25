@@ -1,4 +1,3 @@
-import { hasBackup } from './storage.js';
 import { puzzles } from './puzzles/index.js';
 import { hold } from './garden.js';
 import { element, button } from './ui.js';
@@ -82,9 +81,6 @@ function dashboard() {
   const summary = element('div', '', 'parent-summary');
   summary.append(element('p', '3D garden · Quality step ' + actions.quality()));
   panel.append(summary);
-  const restore=button('Bring back the old garden',actions.restore);
-  restore.disabled=!hasBackup();
-  panel.append(restore);
   const rows=Object.entries(puzzles).flatMap(([kind,p])=>
     Object.entries(p.groups||{[kind]:p.title}).map(([key,title])=>{
       const s=state.stats[key]||{};

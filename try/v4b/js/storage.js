@@ -67,21 +67,16 @@ export function load(key=KEY) {
   return state;
 }
 
-const backup='sujiGardenTry.v4b.backup';
-export function hasBackup(){
-  try {return !!localStorage.getItem(backup);} catch {return false;}
-}
-export function exchange(state,restore){
+export function erase(){
+  const state=fresh();
+  populate(state);
   try {
-    const next=restore?load(backup):fresh();
-    if(restore&&!localStorage.getItem(backup)) return;
-    populate(next);
-    localStorage.setItem(backup,JSON.stringify(state));
-    localStorage.setItem(KEY,JSON.stringify(next));
-    return next;
+    // The second key held the older garden in earlier versions.
+    for(const key of [KEY,'sujiGardenTry.v4b.backup']) localStorage.removeItem(key);
   } catch {
-    return null;
+    // Nothing was kept when browser storage is unavailable.
   }
+  return state;
 }
 
 export function save(state) {

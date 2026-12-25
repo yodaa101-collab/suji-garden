@@ -4,9 +4,9 @@ import { photoPoint } from './trails.js';
 import { directTouch } from './puzzles/board.js';
 import { begin } from './puzzles/index.js';
 import { puzzleScreen } from './puzzles.js';
-import { cleanName, exchange, load, save, today } from './storage.js';
+import { cleanName, erase, load, save, today } from './storage.js';
 import { quiet, say, speaker } from './voice.js';
-import { items, makeWeeds, photo, prizes } from './garden.js';
+import { hold, items, makeWeeds, photo, prizes } from './garden.js';
 import { rig } from './camera.js';
 import { touch } from './touch.js';
 import { element, button } from './ui.js';
@@ -117,20 +117,18 @@ function start(){
 }
 
 function confirmStart(){
-  const message='Start a new garden? Your old one is kept safe.';
   const box=element('section','','card welcome');
-  box.append(element('h2',message),button('Start again',()=>swap(false),'primary main-button'),
-    button('Cancel',()=>go('start'),'secondary main-button'));
+  const yes=button('Hold to erase',null,'primary main-button erase-all');
+  hold(yes,2000,startAgain);
+  box.append(element('h2','Start all over?'),
+    element('p','All names, plants and puzzles will be erased. They cannot come back.'),
+    button('Keep my garden',()=>go('start'),'secondary main-button'),yes);
   screen.replaceChildren(box);
 }
 
-function swap(restore){
-  const next=exchange(state,restore);
-  if(!next) return screen.append(element('p','Your garden could not be saved.','caption'));
-  state=next;
-  sound(state.sound);
-  rig.reset();
-  return restore?go('start'):play();
+function startAgain(){
+  state=erase();
+  location.reload();
 }
 
 function animals(){
@@ -194,7 +192,8 @@ function offerName(){
 
 function gardenScreen(){
   if(actions.glade) return;
-  screen.append(button('Garden Book',()=>go('book'),'secondary journal'));
+  screen.append(button('Garden Book',()=>go('book'),'secondary journal'),
+    button('Start again',()=>{go('start');confirmStart();},'secondary restart'));
   screen.append(button('Basket',basket,'primary main-button basket'),
     button('Goodnight',()=>{
       evening=true;
@@ -291,7 +290,7 @@ function advance(){
 
 connectParent({
   get:()=>state,quality:()=>garden.quality,
-  open:()=>go('parent'),back,restore:()=>swap(true)
+  open:()=>go('parent'),back
 });
 
 let last=0,activeUntil=0;

@@ -221,7 +221,7 @@ button:not(:disabled):active { filter: brightness(.95); }
 @media (prefers-reduced-motion:reduce) { .sky-rainbow { transition:none; } }
 #screen { display:grid; place-items:center; }
 #screen .card { pointer-events:auto; }
-.back, .goodnight, .basket, .cancel, .offer, .finder {
+.back, .goodnight, .basket, .cancel, .offer, .finder, .restart {
   position:absolute;
   z-index:3;
   background:#fffdf2f5;
@@ -232,8 +232,11 @@ button:not(:disabled):active { filter: brightness(.95); }
 .goodnight, .cancel { top:var(--safe-top); right:var(--safe-right); }
 .basket { bottom:var(--safe-bottom); left:var(--safe-left); padding:0 30px; }
 .offer { top:var(--safe-top); left:50%; transform:translateX(-50%); }
+.restart { flex-direction:column; right:var(--safe-right); bottom:calc(var(--safe-bottom) + 116px); width:104px; height:96px; padding:6px; font-size:19px; }
+.restart::before { content:'\21BB'; font-size:34px; line-height:1; }
+.erase-all { touch-action:none; background:conic-gradient(#a34a2a var(--held),#b9643f 0); }
 .finder { font-size:38px; }
-.leading :is(#screen,.home-view,.finder), .dusk :is(.home-view,.goodnight,.basket,.offer) { visibility:hidden; }
+.leading :is(#screen,.home-view,.finder), .dusk :is(.home-view,.goodnight,.basket,.offer,.restart) { visibility:hidden; }
 .welcome {
   display:grid;
   gap:14px;
@@ -270,7 +273,7 @@ button:not(:disabled):active { filter: brightness(.95); }
 .tray h2 { width:100%; text-align:center; margin-bottom:12px; }
 .seed { flex-direction:column; width:30%; height:155px; font-size:19px; gap:8px; }
 .seed img { height:95px; width:100%; object-fit:contain; }
-#screen:has(.tray) > :is(.offer,.basket,.goodnight), #app:has(.tray) :is(.home-view,.finder) { visibility:hidden; }
+#screen:has(.tray) > :is(.offer,.basket,.goodnight,.restart), #app:has(.tray) :is(.home-view,.finder) { visibility:hidden; }
 .parent-card { max-width:calc(100vw - 270px); }
 @media (orientation:portrait) {
   .welcome { width:80%; justify-self:center; align-self:start; margin:10vh 0 0; grid-template-columns:repeat(3,1fr); }
