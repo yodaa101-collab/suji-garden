@@ -350,7 +350,8 @@ function graphicsError() {
 // Test copy: no offline worker, so the live game stays untouched.
 try {
   const { createGarden } = await import('./scene.js');
-  [garden] = await Promise.all([createGarden(graphicsError,state,actions),prepareSound().catch(()=>{})]);
+  prepareSound().catch(()=>{}); // Never wait for sound: iPad Safari holds it back until a touch.
+  garden = await createGarden(graphicsError,state,actions);
   app.dataset.graphics = '3d';
 } catch (error) {
   console.error(error);

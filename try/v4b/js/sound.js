@@ -34,7 +34,7 @@ export function daylight(dark){
 export async function prepareSound(){
   if(!window.AudioContext) return;
   context=new AudioContext();
-  await context.suspend();
+  context.suspend().catch(()=>{});
   master=context.createGain();
   master.gain.value=.55;
   master.connect(context.destination);
